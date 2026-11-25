@@ -25,6 +25,6 @@ test('nothing but comments comes before the code starts', () => {
 
 test('the header names the holder and says as is', () => {
   const top = shared.slice(0, licenceLines.length).join('\n');
-  assert.match(top, /Copyright \(c\) 2026 Jarrod \(eskimo joe\)/);
+  assert.match(top, /Copyright \(c\) 2026 Sheet Works/);
   assert.match(top, /PROVIDED "AS IS", WITHOUT WARRANTY/);
 });

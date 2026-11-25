@@ -8,7 +8,7 @@ Add a row to your sheet, by hand or from an AppSheet app, and a notification pop
 - **Nobody in the middle.** Everything runs in your own Google account: the sheet's own script sends the notifications, and the sign-up page sits on your own free Firebase project. Nothing passes through us.
 - **iPhone, Android and computers.** iPhone needs iOS 16.4 or later and the page added to the Home Screen. Android and computers just tap Turn on.
 
-Free, as is, MIT licence. Made by Jarrod (eskimo joe).
+Free, as is, MIT licence. Made by Sheet Works.
 
 ---
 
