@@ -1,3 +1,25 @@
+// MIT License
+//
+// Copyright (c) 2026 Jarrod (eskimo joe)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 // es256.js - ES256 signing (ECDSA, curve P-256, SHA-256) in plain JavaScript.
 // Why: Web Push needs this signature and Google Apps Script has no built-in for it.
 // The same file runs in Apps Script (paste it in) and in Node (for the tests).
@@ -2791,4 +2813,4 @@ var PFS_ENV = {
 };
 
 // Build stamp (made by build.py from everything above).
-var PFS_BUILD = '539672846';
+var PFS_BUILD = '3485680451';

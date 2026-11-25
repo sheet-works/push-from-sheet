@@ -15,6 +15,12 @@ def page_files():
     return ('// The sign-up page and its worker (made by build.py from stage3/index.html and stage3/sw.js - do not edit here).\n'
             'var PFS_PAGE_FILES = ' + json.dumps(files, ensure_ascii=True) + ';\n')
 
+# The licence travels at the very top of the shared script (Poe, 25 Nov 2026). One truth: the LICENSE file.
+SHARE = "SHARE - paste into the sheet's Apps Script.gs"
+def licence_header():
+    lines = open(os.path.join(here, 'LICENSE'), encoding='utf8').read().rstrip().split('\n')
+    return ''.join(('// ' + l).rstrip() + '\n' for l in lines) + '\n'
+
 def check_number(s):
     x = 0
     for c in s:
@@ -23,6 +29,8 @@ def check_number(s):
 
 for out, pieces in BUILDS:
     whole = ''.join(page_files() if f == PAGE else open(os.path.join(here, f), encoding='utf8').read() for f in pieces)
+    if out == SHARE:
+        whole = licence_header() + whole
     # A stamp of this exact code, so Set up publishes the web app again whenever the pasted code changes (18 Nov).
     whole += "\n// Build stamp (made by build.py from everything above).\nvar PFS_BUILD = '%d';\n" % check_number(whole)
     open(os.path.join(here, out), 'w', encoding='utf8').write(whole)

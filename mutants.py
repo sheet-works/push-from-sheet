@@ -3,7 +3,7 @@
 import subprocess, tempfile, os, re, sys, shutil
 here = os.path.dirname(os.path.abspath(__file__))
 FILES = ['es256.js', 'push.js', 'hub.js', 'rowpush.js', 'stage3/sw.js', 'stage3/index.html', 'lock.js', 'engine.js', 'setup.js', 'phonetab.js', 'setuptab.js', 'menu.js', 'steps.js', 'png.js', 'qr.js']   # the last three are only carried along (setuptab.js reads the step names); their own mutants are in mutants-steps.py
-TESTS = ['test.js', 'test-push.js', 'test-hub.js', 'test-rowpush.js', 'test-sw.js', 'test-page.js', 'test-lock.js', 'test-engine.js', 'test-setup.js', 'test-phonetab.js', 'test-setuptab.js', 'test-menu.js']
+TESTS = ['test.js', 'test-push.js', 'test-hub.js', 'test-rowpush.js', 'test-sw.js', 'test-page.js', 'test-lock.js', 'test-engine.js', 'test-setup.js', 'test-phonetab.js', 'test-setuptab.js', 'test-menu.js', 'test-build.js']
 SRC = {f: open(os.path.join(here, f), encoding='utf8').read() for f in FILES}
 E, P, H, R, W, G, L, N, S, T, U, MN = 'es256.js', 'push.js', 'hub.js', 'rowpush.js', 'stage3/sw.js', 'stage3/index.html', 'lock.js', 'engine.js', 'setup.js', 'phonetab.js', 'setuptab.js', 'menu.js'
 M = [
