@@ -522,6 +522,15 @@ test('page files: the manifest carries the owner\'s name and colour, and a name 
   assert.ok(files['config.js'].indexOf('</script>') < 0, 'cannot close a script tag early');
 });
 
+test('page files: the manifest names NO start address, so an iPhone keeps ?email= when it is added to the Home Screen (5 Dec)', () => {
+  // iOS opens a Home Screen web app at the manifest's start_url when there is one, dropping the address it was added
+  // from - and on iPhone the sign-up happens from that icon, so the AppSheet button's ?email= was lost. With no
+  // start_url the start address is the page's own address, query included. scope stays, so the page and its worker match.
+  const man = JSON.parse(STEPS.pageFiles(CTX(), { script: 'https://x/exec', publicKey: 'BKEY' })['manifest.json']);
+  assert.ok(!('start_url' in man), 'no start_url');
+  assert.strictEqual(man.scope, './');
+});
+
 test('page files: three icons in the owner\'s colour with a white bell, at the sizes phones ask for', () => {
   const files = STEPS.pageFiles(CTX(), { script: 'https://x/exec', publicKey: 'BKEY' });
   [180, 192, 512].forEach(function (size) {

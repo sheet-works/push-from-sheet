@@ -276,7 +276,9 @@ var STEPS = (function (ES256, SETUP, PNG, QR) {
     // '<' is written as its code so a name can never close the page's script tag early.
     files['config.js'] = '// Written by Set up (Push from sheet). The two things this page needs, and the owner\'s name and colour.\n' +
       'var CONFIG = ' + JSON.stringify({ script: cfg.script, publicKey: cfg.publicKey, name: name, colour: colour }).split('<').join('\\u003c') + ';\n';
-    files['manifest.json'] = JSON.stringify({ name: name, short_name: name, start_url: './', scope: './', display: 'standalone',
+    // 5 Dec: no start_url. iOS opens a Home Screen web app at the manifest's start_url, which dropped the AppSheet
+    // button's ?email= (an iPhone signs up from the icon). Without it the start address is the page's own, query included.
+    files['manifest.json'] = JSON.stringify({ name: name, short_name: name, scope: './', display: 'standalone',
       background_color: '#ffffff', theme_color: colour,
       icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] }, null, 2);
     var base = PNG.rgb(colour), shades = [];
