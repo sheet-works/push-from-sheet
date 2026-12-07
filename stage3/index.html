@@ -193,12 +193,15 @@
     if (!setup || !cfg().script) return null;
     try {
       var a = await askScript('action=recent&id=' + setup.id);
-      if (a && a.ok) { WAITING = a.waiting === true; paintOn(); }   // the sheet knows whether the owner has let this device in
+      // the sheet knows whether the owner has let this device in. Open 106 (7 Dec): a device it does not know is not on.
+      if (a && a.ok) { CHECKING = false; WAITING = a.waiting === true; paintOn(); }
+      else if (a && a.error === 'not signed up') { CHECKING = false; WAITING = true; paintOn(); }
       return a && a.ok && a.recent ? a.recent.map(function (m) { return { shown: m.title, body: m.body, at: m.at }; }) : null;
     } catch (e) { return null; }
   }
   async function showLog() {
     var list = await recentFromSheet();
+    if (CHECKING) { CHECKING = false; paintOn(); }   // no answer from the sheet (cannot be reached): as before, it stays on
     if (!list) {
       var r = await (await caches.open('push-log')).match('/push-log.json');
       list = r ? (await r.json()).slice().reverse() : [];
@@ -240,11 +243,11 @@
   }
   // v10 (cold test 18 Nov: the page said ON while the device was still waiting for the owner): the On screen says which
   // it is. The sheet's answers say when a device is waiting - the sign-up answer, and the Recent answer on every open.
-  var NAME = '', WAITING = false;
+  var NAME = '', WAITING = false, CHECKING = false;   // CHECKING: opened, the sheet not heard from yet (Open 106)
   function paintOn() {
     if (!NAME) return;
-    $('title-on').textContent = WAITING ? 'Waiting to be let in' : 'Notifications are on';
-    $('tick-on').style.display = WAITING ? 'none' : '';   // v11: a tick beside "waiting" reads like it is already on
+    $('title-on').textContent = CHECKING ? 'Checking...' : (WAITING ? 'Waiting to be let in' : 'Notifications are on');
+    $('tick-on').style.display = (WAITING || CHECKING) ? 'none' : '';   // v11: a tick beside "waiting" reads like it is already on
     $('devname').textContent = 'This ' + kind() + "'s name is " + NAME + '.' + (WAITING ? ' Notifications start once the owner of ' + appName() + ' lets it in.' : '');
   }
   function signedUpAs(name, waiting) {
@@ -252,6 +255,21 @@
     paintOn();
     show('on');
     showLog().catch(function () {});
+  }
+  // Open 105: signed up here before (not turned off), but the browser has thrown the push sign-up away. Say so, and tell
+  // the sheet, so the owner sees Signed out instead of Sent.
+  function signedOut(setup) {
+    NAME = '';
+    show('before');
+    say('This ' + kind() + ' was signed out (this can happen when the page is installed as an app). Tap Turn on to sign up again.');
+    askScript('action=lost&id=' + setup.id).catch(function () {});
+  }
+  // Open 106: notifications turned off in the browser (Chrome's Unsubscribe) while the page was open - noticed when it
+  // comes back to the front.
+  async function recheck() {
+    if (!REG || !NAME) return;
+    var sub = await REG.pushManager.getSubscription(), setup = await readSetup();
+    if (!sub && setup && setup.id && !setup.off) signedOut(setup);
   }
   async function start() {
     showVersion(null);
@@ -279,13 +297,8 @@
     askVersion();
     var sub = await REG.pushManager.getSubscription();
     var setup = await readSetup();
-    if (sub && setup) signedUpAs(setup.id.slice(0, 4).toUpperCase());
-    // Open 105: signed up here before (not turned off), but the browser has thrown the push sign-up away. Say so, and tell
-    // the sheet, so the owner sees Signed out instead of Sent.
-    if (!sub && setup && setup.id && !setup.off) {
-      say('This ' + kind() + ' was signed out (this can happen when the page is installed as an app). Tap Turn on to sign up again.');
-      askScript('action=lost&id=' + setup.id).catch(function () {});
-    }
+    if (sub && setup) { CHECKING = true; signedUpAs(setup.id.slice(0, 4).toUpperCase()); }
+    if (!sub && setup && setup.id && !setup.off) signedOut(setup);
     // Already signed up: quietly send the sign-up again, so the sheet has this device's current address and its two keys.
     if (sub && setup && keysOf(sub)) askScript(subscribeQuery(setup.id, sub)).catch(function () {});
   }
@@ -328,7 +341,7 @@
     if (e.data && e.data.type === 'version') showVersion(e.data.worker); else showLog();
   });
   // Re-read Recent whenever the page comes back to the front (an app left open showed old pushes, 17 Nov).
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') showLog().catch(function () {}); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') recheck().then(showLog).catch(function () {}); });
   window.addEventListener('pageshow', function () { showLog().catch(function () {}); });
   start().catch(function (e) { say('Problem starting: ' + e.name + ': ' + e.message); });
 </script>
