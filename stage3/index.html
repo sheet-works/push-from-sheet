@@ -56,6 +56,7 @@
     <h1 id="title-before">Get notifications</h1>
     <p class="lead" id="lead-before"></p>
     <div class="grow"></div>
+    <p class="note" id="install-first" style="display:none"></p>
     <button type="button" class="big" id="on">Turn on notifications</button>
     <div id="status"></div>
     <p class="note" id="note-before">You'll be asked to allow them. No account or email needed.</p>
@@ -103,7 +104,7 @@
 <script src="config.js"></script>
 <script>
   var $ = function (id) { return document.getElementById(id); };
-  var PAGE_VERSION = 'v11'; // change with every upload of index.html; the worker has its own (WORKER_VERSION in sw.js)
+  var PAGE_VERSION = 'v12'; // change with every upload of index.html; the worker has its own (WORKER_VERSION in sw.js)
   var REG = null; // the service worker registration, kept ready so the click can ask straight away (Safari needs that)
   var COLOUR_SHAPE = /^#[0-9A-Fa-f]{6}$/;
   var DEFAULT_COLOUR = '#1565C0';
@@ -209,7 +210,8 @@
   }
   function showVersion(worker) {
     var t = 'page ' + PAGE_VERSION + ', worker ' + (worker || 'not known');
-    if (worker && worker !== PAGE_VERSION) t += ' - an older worker is still running, close the app and open it again';
+    if (worker && worker !== PAGE_VERSION.split('-')[0]) t +=   // the add-on's page is v12-db over Push's own v12 worker
+ ' - an older worker is still running, close the app and open it again';
     $('version').textContent = t;
   }
   function askVersion() { // a worker older than v4 never answers, so the line stays 'not known'
@@ -256,6 +258,10 @@
     dress();
     show('before');
     $('facts').textContent = facts();
+    // Decisions 7 Dec: on Android, install first, then turn on. Turning on in Chrome and installing afterwards threw the
+    // sign-up away on Rose's Galaxy (Open 105), and only the installed app's notifications escaped 'Possible spam' (Open 106).
+    $('install-first').textContent = 'Android: install this first. Tap \u22ee at the top right, then Install and create shortcut, then Install. Open it from your home screen and tap Turn on there.';
+    $('install-first').style.display = (/Android/.test(navigator.userAgent) && !isHomeScreenApp()) ? '' : 'none';
     if (!cfg().script || String(cfg().script).indexOf('https://') !== 0) {
       say('This page has not been set up yet. Ask whoever sent you the link.');
       $('on').style.display = 'none'; $('note-before').style.display = 'none';
@@ -274,6 +280,12 @@
     var sub = await REG.pushManager.getSubscription();
     var setup = await readSetup();
     if (sub && setup) signedUpAs(setup.id.slice(0, 4).toUpperCase());
+    // Open 105: signed up here before (not turned off), but the browser has thrown the push sign-up away. Say so, and tell
+    // the sheet, so the owner sees Signed out instead of Sent.
+    if (!sub && setup && setup.id && !setup.off) {
+      say('This ' + kind() + ' was signed out (this can happen when the page is installed as an app). Tap Turn on to sign up again.');
+      askScript('action=lost&id=' + setup.id).catch(function () {});
+    }
     // Already signed up: quietly send the sign-up again, so the sheet has this device's current address and its two keys.
     if (sub && setup && keysOf(sub)) askScript(subscribeQuery(setup.id, sub)).catch(function () {});
   }
@@ -288,6 +300,7 @@
       say('Allowed. Signing up...');
       var setup = (await readSetup()) || { script: cfg().script, id: newId() };
       setup.script = cfg().script;
+      delete setup.off;   // signed up again after Turn off
       await saveSetup(setup);
       var answer = await askScript(subscribeQuery(setup.id, sub));
       if (answer && answer.ok) { say(''); signedUpAs(answer.name, answer.waiting); }
@@ -305,7 +318,7 @@
       var setup = await readSetup();
       var sub = REG ? await REG.pushManager.getSubscription() : null;
       if (sub) await sub.unsubscribe();
-      if (setup) await askScript('action=unsubscribe&id=' + setup.id);
+      if (setup) { setup.off = true; await saveSetup(setup); await askScript('action=unsubscribe&id=' + setup.id); }
       show('before');
       say('Notifications are off on this ' + kind() + '.');
     } catch (e) { say('Problem turning off: ' + e.name + ': ' + e.message); }
