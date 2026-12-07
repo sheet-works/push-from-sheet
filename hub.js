@@ -182,7 +182,21 @@ var PUSHHUB = (function () {
   // Call after each push with the push service's answer.
   // 404 or 410 = that sign-up no longer exists (app removed, permission taken back): forget the phone.
   // msg (optional) = { title, body, at }: a delivered one is kept for the device's Recent list (newest first, last 10).
-  var RECENT_KEEP = 10, RECENT_TITLE = 120, RECENT_BODY = 300, RECORD_BYTES = 8192;
+  // Open 107 (7 Dec): Recent keeps what the notification itself could show - the same limits as engine.js (a test
+  // holds the two together). It used to keep 300, so a 373-character message lost its end in Recent only.
+  var RECENT_KEEP = 10, RECENT_TITLE = 100, RECENT_BODY = 500, RECORD_BYTES = 8192;
+  var MARK = new RegExp('\\p{M}', 'u');
+  // Cuts text to at most max characters ending in ..., on a whole character: never half an emoji, never a letter
+  // without its marks (Thai, Hindi). One truth for every cut (engine.js uses it too).
+  function cutWhole(text, max) {
+    text = String(text === undefined || text === null ? '' : text);
+    if (text.length <= max) return text;
+    var i = max - 3;
+    while (i > 0 && MARK.test(text.charAt(i))) i--;                    // back to the letter the marks belong to
+    var c = text.charCodeAt(i - 1);
+    if (i > 0 && c >= 0xD800 && c <= 0xDBFF) i--;                        // not between the two halves of an emoji
+    return text.slice(0, i) + '...';
+  }
   function utf8Length(t) {
     var n = 0;
     for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); n += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xD800 && c <= 0xDBFF) ? 2 : (c >= 0xDC00 && c <= 0xDFFF) ? 2 : 3; }
@@ -196,7 +210,7 @@ var PUSHHUB = (function () {
     var sent = statusCode >= 200 && statusCode < 300;
     if (sent) phone.lastSend = nowMs;
     if (sent && msg) {
-      phone.recent = [{ title: String(msg.title || '').slice(0, RECENT_TITLE), body: String(msg.body || '').slice(0, RECENT_BODY), at: msg.at || nowMs }]
+      phone.recent = [{ title: cutWhole(msg.title || '', RECENT_TITLE), body: cutWhole(msg.body || '', RECENT_BODY), at: msg.at || nowMs }]
         .concat(phone.recent || []).slice(0, RECENT_KEEP);
       // Google keeps each stored value to 9 KB: drop the oldest until the record fits in 8 KB of UTF-8 (HARDEN 8, 6 Dec).
       while (phone.recent.length > 1 && utf8Length(JSON.stringify(phone)) > RECORD_BYTES) phone.recent.pop();
@@ -205,7 +219,8 @@ var PUSHHUB = (function () {
     return sent ? 'sent' : 'failed';
   }
 
-  return { handle: handle, phones: phones, records: records, update: update, allowedEndpoint: allowedEndpoint, recordSend: recordSend, waitingToJoin: waitingToJoin, letIn: letIn };
+  return { handle: handle, phones: phones, records: records, update: update, allowedEndpoint: allowedEndpoint, recordSend: recordSend, waitingToJoin: waitingToJoin, letIn: letIn,
+    cutWhole: cutWhole, RECENT_LIMITS: { title: RECENT_TITLE, body: RECENT_BODY } };
 })();
 
 if (typeof module !== 'undefined') module.exports = PUSHHUB;

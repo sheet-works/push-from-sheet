@@ -375,8 +375,8 @@ test('recent: newest first, only the last 10, long words cut so a device record 
   assert.deepEqual(r.map((m) => m.title), ['T12', 'T11', 'T10', 'T9', 'T8', 'T7', 'T6', 'T5', 'T4', 'T3']);
   HUB.recordSend(s, ID_A, 201, NOW + 20, { title: 'x'.repeat(500), body: 'y'.repeat(2000), at: NOW + 20 });
   const top = ask(s, { action: 'recent', id: ID_A }).recent[0];
-  assert.equal(top.title.length, 120);
-  assert.equal(top.body.length, 300);
+  assert.equal(top.title.length, 100);   // Open 107: the same limits as the notification itself (engine.js)
+  assert.equal(top.body.length, 500);
 });
 
 test('recent: a send with no message (an old caller) still records the send and keeps nothing', () => {
@@ -467,4 +467,35 @@ test('a signed-out phone is not sent to (phones() leaves it out) until it signs 
   assert.deepEqual(HUB.phones(s).map(p => p.id), [ID_B]);
   sub(s, ID_A, FCM, NOW + 5, CFG, P256_2, AUTH_2);
   assert.deepEqual(HUB.phones(s).map(p => p.id).sort(), [ID_A, ID_B]);
+});
+
+// ---- Open 107 (Rose's Galaxy, 7 Dec): Recent cut a 373-character message mid-Thai, though the notification showed it all ----
+const TEN = 'Kia ora koutou - Xin chao - \u0645\u0631\u062d\u0628\u0627 - \u4f60\u597d - \u0393\u03b5\u03b9\u03b1 - \u0928\u092e\u0938\u094d\u0924\u0947 - \u041f\u0440\u0438\u0432\u0435\u0442 - \u3053\u3093\u306b\u3061\u306f - \u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35\u0e04\u0e23\u0e31\u0e1a \u0e41\u0e08\u0e49\u0e07\u0e40\u0e15\u0e37\u0e2d\u0e19\u0e17\u0e35\u0e48 - Hola, fin del mensaje.';
+test('recent keeps every message the notification could show, whole (the 10-language test)', () => {
+  const s = newStore(); sub(s, ID_A);
+  const body = (TEN + ' ').repeat(4).slice(0, 373);
+  HUB.recordSend(s, ID_A, 201, NOW + 1, { title: 'Ten languages', body: body, at: NOW + 1 });
+  assert.equal(ask(s, { action: 'recent', id: ID_A }).recent[0].body, body);
+});
+
+test('recent keeps the same limits as the notification (engine.js), so it never shows less than the phone did', () => {
+  const ENGINE = require(process.env.ENGINE || './engine.js');
+  assert.deepEqual(HUB.RECENT_LIMITS, { title: ENGINE.MAX_TITLE, body: ENGINE.MAX_BODY });
+});
+
+test('cutWhole: never splits a Thai letter from its marks, and ends in ...', () => {
+  const t = 'xxxxx\u0e17\u0e35\u0e48yyyy';   // xxxxx + Thai letter with two marks above it + yyyy
+  assert.equal(HUB.cutWhole(t, 9), 'xxxxx...');
+  assert.equal(HUB.cutWhole(t, 12), t, 'short enough: untouched');
+});
+
+test('cutWhole: never leaves half an emoji', () => {
+  assert.equal(HUB.cutWhole('aaaa\ud83d\ude00bbb', 8), 'aaaa...');
+  assert.equal(HUB.cutWhole('a'.repeat(10), 8), 'aaaaa...');
+});
+
+test('recent cuts an over-long message on a whole character, ending in ...', () => {
+  const s = newStore(); sub(s, ID_A);
+  HUB.recordSend(s, ID_A, 201, NOW + 1, { title: 'T', body: 'y'.repeat(496) + '😀' + 'zzzz', at: NOW + 1 });
+  assert.equal(ask(s, { action: 'recent', id: ID_A }).recent[0].body, 'y'.repeat(496) + '...');
 });

@@ -23,7 +23,8 @@ var ENGINE = (function () {
     var v = row[i];
     return (v === undefined || v === null) ? '' : String(v).trim();
   }
-  function cut(text, max) { return text.length > max ? text.slice(0, max - 3) + '...' : text; }
+  // Open 107: cut on whole characters - one truth in hub.js (loaded before this file in every build).
+  function cut(text, max) { return (typeof PUSHHUB !== 'undefined' ? PUSHHUB : require(process.env.HUB || './hub.js')).cutWhole(text, max); }
   function key(text) { return String(text || '').trim().toLowerCase(); }
 
   // Where each named column is, counting from 0. A name that is not in the header is refused by name.
@@ -144,7 +145,7 @@ var ENGINE = (function () {
     return text;
   }
 
-  return { pending: pending, settled: settled, ready: ready, SOON: SOON, plan: plan, batch: batch, note: note, failedTwice: failedTwice, quiet: quiet, SENDING: SENDING, AGAIN: AGAIN, GAVE_UP: GAVE_UP, OLD: OLD, TOO_MANY: TOO_MANY,
+  return { MAX_TITLE: MAX_TITLE, MAX_BODY: MAX_BODY, pending: pending, settled: settled, ready: ready, SOON: SOON, plan: plan, batch: batch, note: note, failedTwice: failedTwice, quiet: quiet, SENDING: SENDING, AGAIN: AGAIN, GAVE_UP: GAVE_UP, OLD: OLD, TOO_MANY: TOO_MANY,
     MAX_AT_ONCE: MAX_AT_ONCE, STUCK_MINUTES: STUCK_MINUTES };
 })();
 

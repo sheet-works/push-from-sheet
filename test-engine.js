@@ -324,3 +324,17 @@ test('wait: ready() keeps second tries and the settled rows, and holds back the 
   assert.deepEqual(ENGINE.ready(plans, [1]).map(p => p.row), [1, 2]);
   assert.deepEqual(ENGINE.ready(plans, null).map(p => p.row), [0, 1, 2], 'no wait: everything goes');
 });
+
+// ---- Open 107 (7 Dec): words are cut on whole characters ----
+test('a long message is cut on a whole character: no half emoji, no Thai mark without its letter', () => {
+  const emoji = 'C'.repeat(496) + '\ud83d\ude00' + 'tail';   // the cut (at 497) falls inside the emoji
+  const e = plan([row({ Job: 'J', Customer: emoji })])[0].body;
+  assert.equal(e, 'C'.repeat(496) + '...');
+  const thai = 'C'.repeat(496) + '\u0e17\u0e35\u0e48' + 'tail';   // the cut falls between the letter and its marks
+  assert.equal(plan([row({ Job: 'J', Customer: thai })])[0].body, 'C'.repeat(496) + '...');
+});
+
+test('the limits are there for Recent to match (one truth)', () => {
+  assert.equal(ENGINE.MAX_TITLE, 100);
+  assert.equal(ENGINE.MAX_BODY, 500);
+});
