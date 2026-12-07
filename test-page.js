@@ -16,12 +16,12 @@ function page(opts) {
   let logData = null, savedSetup = null;   // savedSetup: what the page itself saved when it signed up (opts.remember)
   const caches = { open: async (name) => ({
     match: async () => (name === 'push-log' && logData) ? { json: async () => logData }
-      : (name === 'push-setup' && opts.signedUp) ? { json: async () => ({ script: 'https://script.example/exec', id: 'ab'.repeat(16) }) }
+      : (name === 'push-setup' && (opts.signedUp || opts.setupOnly)) ? { json: async () => Object.assign({ script: 'https://script.example/exec', id: 'ab'.repeat(16) }, opts.setupOff ? { off: true } : {}) }
       : (name === 'push-setup' && savedSetup) ? { json: async () => savedSetup } : undefined,
     put: async (key, res) => { if (name === 'push-setup' && opts.remember) savedSetup = JSON.parse(res.body); } }) };
   const document = { visibilityState: 'visible', getElementById: el,
     addEventListener: (t, fn) => { (docListeners[t] = docListeners[t] || []).push(fn); } };
-  const window = { isSecureContext: true, Notification: { permission: opts.permission || 'default' }, matchMedia: () => ({ matches: false }), navigator: { standalone: opts.standalone === true },
+  const window = { isSecureContext: true, Notification: { permission: opts.permission || 'default' }, matchMedia: () => ({ matches: opts.installed === true }), navigator: { standalone: opts.standalone === true },
     addEventListener: (t, fn) => { (winListeners[t] = winListeners[t] || []).push(fn); } };
   const navigator = { userAgent: opts.ua || 'Test' };
   const swListeners = {};
@@ -51,7 +51,7 @@ function page(opts) {
   vm.runInContext(SCRIPT, ctx);
   const settle = () => new Promise((r) => setTimeout(r, 5));
   return {
-    el, settle, document, calls, ctx, recentCalls, opts,
+    el, settle, document, calls, ctx, recentCalls, opts, saved: () => savedSetup,
     setLog: (l) => { logData = l; },
     fireDoc: async (t) => { (docListeners[t] || []).forEach((f) => f()); await settle(); },
     fireSw: async (data) => { (swListeners.message || []).forEach((f) => f({ data })); await settle(); },
@@ -89,14 +89,14 @@ test('going to the background does not touch the log', async () => {
 test('the page shows its own version as soon as it opens', async () => {
   const p = page();
   await p.settle();
-  assert.match(p.el('version').textContent, /page v11/);
+  assert.match(p.el('version').textContent, /page v12/);
 });
 
 test('when the worker answers, the version line shows both and says nothing more when they match', async () => {
   const p = page({ sw: true });
   await p.settle();
-  await p.fireSw({ type: 'version', worker: 'v11' });
-  assert.equal(p.el('version').textContent, 'page v11, worker v11');
+  await p.fireSw({ type: 'version', worker: 'v12' });
+  assert.equal(p.el('version').textContent, 'page v12, worker v12');
 });
 
 test('an old worker still running is called out', async () => {
@@ -388,4 +388,52 @@ test('the tick is hidden while a device waits, and shows once it is let in', asy
   await p.fireDoc('visibilitychange');
   assert.equal(p.el('tick-on').style.display, '');
   assert.ok(/<svg id="tick-on"/.test(HTML), 'the tick on the On screen carries the id');
+});
+
+// ---- Open 105 (Rose's Galaxy, 7 Dec): installing the page on Android lost the sign-up, yet the panel said Sent ----
+test('a phone that signed up before but has lost its push sign-up tells the sheet it is signed out, and asks for Turn on', async () => {
+  const p = page({ full: true, setupOnly: true, keys: { p256dh: P256, auth: AUTH } });
+  await p.settle();
+  assert.deepEqual(p.calls, ['https://script.example/exec?action=lost&id=' + 'ab'.repeat(16)]);
+  assert.equal(shown(p), 'before');
+  assert.match(p.el('status').textContent, /signed out/i);
+  assert.match(p.el('status').textContent, /Turn on/);
+});
+
+test('a phone that never signed up says nothing about being signed out', async () => {
+  const p = page({ full: true, keys: { p256dh: P256, auth: AUTH } });
+  await p.settle();
+  assert.equal(p.el('status').textContent, '');
+});
+
+test('Android in Chrome is told to install the page first, then turn on (Decisions 7 Dec)', async () => {
+  const p = page({ full: true, ua: UA.android, keys: { p256dh: P256, auth: AUTH } });
+  await p.settle();
+  assert.notEqual(p.el('install-first').style.display, 'none');
+  assert.match(p.el('install-first').textContent, /Install/);
+  assert.match(p.el('install-first').textContent, /home screen/i);
+});
+
+test('the install-first line is not shown once the page runs installed, nor on other devices', async () => {
+  const inst = page({ full: true, ua: UA.android, installed: true, keys: { p256dh: P256, auth: AUTH } });
+  await inst.settle();
+  assert.equal(inst.el('install-first').style.display, 'none');
+  const mac = page({ full: true, ua: UA.mac, keys: { p256dh: P256, auth: AUTH } });
+  await mac.settle();
+  assert.equal(mac.el('install-first').style.display, 'none');
+});
+
+test('a phone whose owner tapped Turn off is not called signed out when the page opens again', async () => {
+  const p = page({ full: true, setupOnly: true, setupOff: true, keys: { p256dh: P256, auth: AUTH } });
+  await p.settle();
+  assert.deepEqual(p.calls, []);
+  assert.equal(p.el('status').textContent, '');
+});
+
+test('Turn off remembers it was turned off, so the next open does not call it signed out', async () => {
+  const p = page({ full: true, signedUp: true, remember: true, keys: { p256dh: P256, auth: AUTH } });
+  await p.settle();
+  await p.el('off').onclick();
+  await p.settle();
+  assert.equal(p.saved().off, true);
 });

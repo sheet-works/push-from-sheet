@@ -92,7 +92,9 @@ var STEPS = (function (ES256, SETUP, PNG, QR) {
     var label = 'Push from sheet ' + ctx.version;
     var v = ask('post', base + '/versions', { description: label });
     if (v.code !== 200) return no(v);
-    var number = v.json.versionNumber, had = io.get(P.DEPLOYMENT), d = null;
+    // The add-on's installer may have published already and named its web app (ctx.installedDeployment, from the
+    // PFS_INSTALLED file it writes). Set up's own memory comes first; with neither, this is exactly as before (3 Dec 2026).
+    var number = v.json.versionNumber, had = io.get(P.DEPLOYMENT) || ctx.installedDeployment || null, d = null;
     if (had) {
       d = ask('put', base + '/deployments/' + had, { deploymentConfig: { versionNumber: number, manifestFileName: 'appsscript', description: label, scriptId: io.scriptId() } });
       if (d.code === 404) d = null;   // deleted by hand: make a new one
@@ -204,6 +206,19 @@ var STEPS = (function (ES256, SETUP, PNG, QR) {
     return facts;
   }
 
+  // Set up's words for a refused call, for the add-on's installer (one truth for the words).
+  function explain(r) { return (r.code === 403 && has(r, 'not enabled the Apps Script API')) ? SWITCH_OFF : said(r); }
+
+  // The web-app step on its own, for the add-on's installer: the same publishing rules as Set up (one truth).
+  // Gives { ok, url, deployment } or { error: 'words' }.
+  function publish(ctx, io) {
+    var ask = function (method, url, body, raw) { return io.call({ method: method, url: url, body: body, raw: raw, project: ctx.project }); };
+    var r;
+    try { r = DO.webapp(ctx, io, ask, {}); } catch (e) { r = fail('Something unexpected stopped publishing: ' + (e && e.message ? e.message : e)); }
+    if (r.error) return { error: r.error };
+    return { ok: true, url: io.get(P.WEBAPP), deployment: io.get(P.DEPLOYMENT) };
+  }
+
   // What the last run found, for drawing the ticks at any later time.
   function facts(io) {
     var f = {};
@@ -287,7 +302,7 @@ var STEPS = (function (ES256, SETUP, PNG, QR) {
     return files;
   }
 
-  return { names: names, run: run, facts: facts, summary: summary, finished: finished, isCopy: isCopy, siteId: siteId, pageFiles: pageFiles, icon: icon, qrPicture: qrPicture, PROPS: P };
+  return { names: names, run: run, publish: publish, explain: explain, facts: facts, summary: summary, finished: finished, isCopy: isCopy, siteId: siteId, pageFiles: pageFiles, icon: icon, qrPicture: qrPicture, PROPS: P };
 })(typeof ES256 !== 'undefined' ? ES256 : require('./es256.js'),
    typeof SETUP !== 'undefined' ? SETUP : require('./setup.js'),
    typeof PNG !== 'undefined' ? PNG : require('./png.js'),

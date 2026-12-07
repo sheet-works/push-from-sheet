@@ -158,7 +158,7 @@ test('the frame with nothing yet: zero counts, still every row', () => {
 });
 
 test('the status words the drawing colours: On, Waiting..., Gone... (they must start that way)', () => {
-  assert.deepEqual(TAB.STATUS_START, { on: 'On', waiting: 'Waiting', gone: 'Gone' });
+  assert.deepEqual(TAB.STATUS_START, { on: 'On', waiting: 'Waiting', gone: 'Gone', signedOut: 'Signed' });
   const r = TAB.sync([{ id: 'a'.repeat(32), approved: true, stopped: false, listed: false, added: 1, lastSeen: 1, lastSend: 0, email: '', device: '', keys: true },
     { id: 'b'.repeat(32), approved: false, stopped: false, listed: false, added: 1, lastSeen: 1, lastSend: 0, email: '', device: '', keys: true }], [], 20, () => '');
   const statuses = r.rows.map(x => x[7]);
@@ -176,4 +176,16 @@ test('a new sign-up gets the name its page shows (first 4 of its ID in capitals)
 test('a name the owner typed is never replaced by the short name', () => {
   const r = sync([rec(A)], [row(A, 'Sam', true)]);
   assert.equal(r.rows[0][0], 'Sam');
+});
+
+// ---- Open 105 (7 Dec): a let-in phone whose page found its sign-up gone ----
+test('a let-in phone that is signed out shows Signed out, is not sent to, and is not counted as on', () => {
+  const r = sync([rec(A, { lost: true }), rec(B)], [row(A, 'Sam', true), row(B, 'Jo', true)]);
+  assert.equal(r.rows[0][7], 'Signed out - open the page on it and tap Turn on');
+  assert.deepEqual(r.phones.map(p => p.id), [B]);
+  assert.equal(r.counts.on, 1);
+});
+
+test('Signed out starts with its own word for the drawing and the panel', () => {
+  assert.equal(TAB.STATUS_START.signedOut, 'Signed');
 });

@@ -28,7 +28,7 @@ function stage3Clock_(ms) {
   return ms ? Utilities.formatDate(new Date(ms), pfsZone_(), 'h:mm:ss a') : 'never';
 }
 
-// The web app. Phones call it with ?action=key / subscribe / unsubscribe.
+// The web app. Phones call it with ?action=key / subscribe / unsubscribe / lost (Open 105: the page found its push sign-up gone).
 function doGet(e) {
   var answer, lock = LockService.getScriptLock();
   try {
@@ -43,7 +43,7 @@ function doGet(e) {
   // A device that just signed up or left shows on the Devices tab straight away (the cold test, 18 Nov: the new phone
   // was not there until something else ran). Never allowed to spoil the answer to the device.
   var did = e && e.parameter && e.parameter.action;
-  if (answer && answer.ok && (did === 'subscribe' || did === 'unsubscribe')) {
+  if (answer && answer.ok && (did === 'subscribe' || did === 'unsubscribe' || did === 'lost')) {
     try { runSyncPhones_(PFS_ENV.book()); } catch (err2) { Logger.log('Devices tab not refreshed: ' + err2); }
   }
   return ContentService.createTextOutput(JSON.stringify(answer)).setMimeType(ContentService.MimeType.JSON);

@@ -135,6 +135,7 @@ function pfsSetUp() {
   try { book.toast('Setting up - this takes about a minute.', MENU.TITLE, 90); } catch (e) { /* no sheet open (test rig) */ }
   lap('read');
   var facts = STEPS.run({ project: s.firebaseProject, appName: s.appName, colour: s.colour, backupMinutes: s.backupMinutes,
+    installedDeployment: (typeof PFS_INSTALLED === 'undefined' ? '' : PFS_INSTALLED.deployment),
     version: MENU.VERSION + (typeof PFS_BUILD === 'undefined' ? '' : '+' + PFS_BUILD), files: PFS_PAGE_FILES }, io);   // any new paste is published again
   // The steps take a minute: draw from the tab as it is NOW, so anything typed meanwhile is kept, and say so.
   var now2 = SETUPTAB.waitFollows(tab.getDataRange().getDisplayValues()), late = SETUPTAB.typedDuring(current, now2);

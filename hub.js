@@ -65,7 +65,7 @@ var PUSHHUB = (function () {
   function phones(store) {
     var out = [];
     phoneRecords(store, true).forEach(function (r) {
-      if (!r.p.p256dh || !r.p.auth) return;
+      if (!r.p.p256dh || !r.p.auth || r.p.lost === true) return;   // a signed-out phone is not sent to (Open 105)
       out.push({ id: r.id, endpoint: r.p.endpoint, added: r.p.added, lastSend: r.p.lastSend || 0, lastCode: r.p.lastCode || 0, p256dh: r.p.p256dh, auth: r.p.auth });
     });
     return out;
@@ -98,7 +98,7 @@ var PUSHHUB = (function () {
   function handle(params, store, nowMs, config) {
     var action = params && params.action;
     if (action === 'key') return { ok: true, publicKey: config.publicKey };
-    if (action !== 'subscribe' && action !== 'unsubscribe' && action !== 'recent') return { ok: false, error: 'unknown action' };
+    if (action !== 'subscribe' && action !== 'unsubscribe' && action !== 'recent' && action !== 'lost') return { ok: false, error: 'unknown action' };
 
     var id = params.id;
     if (typeof id !== 'string' || !ID_SHAPE.test(id)) return { ok: false, error: 'bad id' };
@@ -111,6 +111,17 @@ var PUSHHUB = (function () {
       var mine = { ok: true, recent: (me.recent || []).slice() };
       if (me.approved === false) mine.waiting = true;   // so the page can say "waiting to be let in" (cold test 18 Nov)
       return mine;
+    }
+
+    // Open 105 (7 Dec, Rose's Galaxy): installing the page as an app on Android threw its push sign-up away, and the
+    // owner was still told Sent. The page now says so when it finds its sign-up gone: the phone is kept, marked signed
+    // out (not sent to) until it taps Turn on again.
+    if (action === 'lost') {
+      var gone = readPhone(store, id);
+      if (!gone) return { ok: false, error: 'not signed up' };
+      gone.lost = true;
+      writePhone(store, id, gone);
+      return { ok: true };
     }
 
     if (action === 'unsubscribe') {
@@ -132,6 +143,7 @@ var PUSHHUB = (function () {
       phone = { added: nowMs, lastSend: 0, lastCode: 0, approved: open };
     }
     delete phone.lastFetch; // left over from the fetch-back days
+    delete phone.lost;     // signed up again (Open 105)
     var email = typeof params.email === 'string' ? params.email.trim() : '';
     if (email.length <= MAX_EMAIL && EMAIL_SHAPE.test(email)) phone.email = email;
     if (typeof params.device === 'string') phone.device = params.device.replace(DEVICE_JUNK, '').trim().slice(0, MAX_DEVICE);
@@ -152,7 +164,7 @@ var PUSHHUB = (function () {
       if (k.indexOf(PHONE) !== 0) return;
       var p = JSON.parse(store.get(k));
       out.push({ id: k.slice(PHONE.length), approved: p.approved !== false, stopped: p.stopped === true, listed: p.listed === true,
-        added: p.added || 0, lastSeen: p.lastSeen || 0, lastSend: p.lastSend || 0, email: p.email || '', device: p.device || '', keys: !!(p.p256dh && p.auth) });
+        added: p.added || 0, lastSeen: p.lastSeen || 0, lastSend: p.lastSend || 0, email: p.email || '', device: p.device || '', keys: !!(p.p256dh && p.auth), lost: p.lost === true });
     });
     out.sort(function (a, b) { return a.added - b.added || (a.id < b.id ? -1 : 1); });
     return out;
@@ -170,7 +182,12 @@ var PUSHHUB = (function () {
   // Call after each push with the push service's answer.
   // 404 or 410 = that sign-up no longer exists (app removed, permission taken back): forget the phone.
   // msg (optional) = { title, body, at }: a delivered one is kept for the device's Recent list (newest first, last 10).
-  var RECENT_KEEP = 10, RECENT_TITLE = 120, RECENT_BODY = 300;
+  var RECENT_KEEP = 10, RECENT_TITLE = 120, RECENT_BODY = 300, RECORD_BYTES = 8192;
+  function utf8Length(t) {
+    var n = 0;
+    for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); n += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xD800 && c <= 0xDBFF) ? 2 : (c >= 0xDC00 && c <= 0xDFFF) ? 2 : 3; }
+    return n;
+  }
   function recordSend(store, id, statusCode, nowMs, msg) {
     var phone = readPhone(store, id);
     if (!phone) return 'unknown phone';
@@ -181,6 +198,8 @@ var PUSHHUB = (function () {
     if (sent && msg) {
       phone.recent = [{ title: String(msg.title || '').slice(0, RECENT_TITLE), body: String(msg.body || '').slice(0, RECENT_BODY), at: msg.at || nowMs }]
         .concat(phone.recent || []).slice(0, RECENT_KEEP);
+      // Google keeps each stored value to 9 KB: drop the oldest until the record fits in 8 KB of UTF-8 (HARDEN 8, 6 Dec).
+      while (phone.recent.length > 1 && utf8Length(JSON.stringify(phone)) > RECORD_BYTES) phone.recent.pop();
     }
     writePhone(store, id, phone);
     return sent ? 'sent' : 'failed';

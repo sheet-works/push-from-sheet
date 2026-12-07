@@ -219,7 +219,7 @@ test('when the page asks which version is running, the worker answers with its o
   b.listeners.message({ data: { type: 'version?' }, source: { postMessage: (m) => answers.push(m) } });
   assert.equal(answers.length, 1);
   assert.equal(answers[0].type, 'version');
-  assert.equal(answers[0].worker, 'v11');
+  assert.equal(answers[0].worker, 'v12');
 });
 
 test('any other message to the worker gets no version answer', async () => {

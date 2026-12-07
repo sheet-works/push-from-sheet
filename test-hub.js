@@ -316,9 +316,9 @@ test('records lists every stored phone, let in or waiting, with what the Phones 
   sub(s, ID_B, FCM, NOW + 1, CFG);
   s.set('phone_' + ID_C, JSON.stringify({ endpoint: FCM, added: NOW + 2, lastSend: 0, lastCode: 0 }));
   assert.deepEqual(HUB.records(s), [
-    { id: ID_A, approved: false, stopped: false, listed: false, added: NOW, lastSeen: NOW, lastSend: 0, email: '', device: '', keys: true },
-    { id: ID_B, approved: true, stopped: false, listed: false, added: NOW + 1, lastSeen: NOW + 1, lastSend: 0, email: '', device: '', keys: true },
-    { id: ID_C, approved: true, stopped: false, listed: false, added: NOW + 2, lastSeen: 0, lastSend: 0, email: '', device: '', keys: false }
+    { id: ID_A, approved: false, stopped: false, listed: false, added: NOW, lastSeen: NOW, lastSend: 0, email: '', device: '', keys: true, lost: false },
+    { id: ID_B, approved: true, stopped: false, listed: false, added: NOW + 1, lastSeen: NOW + 1, lastSend: 0, email: '', device: '', keys: true, lost: false },
+    { id: ID_C, approved: true, stopped: false, listed: false, added: NOW + 2, lastSeen: 0, lastSend: 0, email: '', device: '', keys: false, lost: false }
   ]);
 });
 
@@ -414,4 +414,57 @@ test('records: only stored phones are listed, never the script\'s other stored t
   ask(s, { action: 'subscribe', id: ID_A, endpoint: FCM, p256dh: P256, auth: AUTH });
   s.set('PFS_PAGE', 'https://x.web.app/'); s.set('vapid_private', 'secret');
   assert.deepEqual(HUB.records(s).map(r => r.id), [ID_A]);
+});
+
+// HARDEN 8 (review 6 Dec 2026): Google keeps each stored value to 9 KB. Ten long messages in a 3-byte script (Chinese,
+// Japanese, Thai...) plus a long push address used to make one phone's record ~13 KB - the save would fail and the
+// phone's sends stop being recorded. Recent now keeps the newest messages that fit in 8 KB of UTF-8.
+test('a phone record stays under 8 KB with ten of the longest messages in a 3-byte script', () => {
+  const s = newStore();
+  sub(s, ID_A, FCM + 'x'.repeat(500));
+  for (let i = 0; i < 10; i++) HUB.recordSend(s, ID_A, 201, NOW + i, { title: '漢'.repeat(200), body: '字'.repeat(600), at: NOW + i });
+  const text = s.get('phone_' + ID_A);
+  assert.ok(Buffer.byteLength(text, 'utf8') <= 8192, 'record is ' + Buffer.byteLength(text, 'utf8') + ' bytes');
+  const r = JSON.parse(text).recent;
+  assert.ok(r.length >= 1 && r.length < 10, 'kept the newest that fit: ' + r.length);
+  assert.equal(r[0].at, NOW + 9, 'newest first');
+});
+test('plain short messages: all ten are still kept', () => {
+  const s = newStore();
+  sub(s, ID_A);
+  for (let i = 0; i < 12; i++) HUB.recordSend(s, ID_A, 201, NOW + i, { title: 'Job ' + i, body: 'Main Rd', at: NOW + i });
+  assert.equal(JSON.parse(s.get('phone_' + ID_A)).recent.length, 10);
+});
+
+// ---- Open 105 (7 Dec): a page that finds its push sign-up gone says so, and the phone is marked signed out ----
+test('a known phone that reports itself lost is kept but marked signed out; signing up again clears it', () => {
+  const s = newStore();
+  sub(s, ID_A);
+  assert.deepEqual(ask(s, { action: 'lost', id: ID_A }), { ok: true });
+  const r = HUB.records(s).find(x => x.id === ID_A);
+  assert.equal(r.lost, true);
+  sub(s, ID_A, FCM, NOW + 1000, CFG, P256_2, AUTH_2);
+  assert.equal(HUB.records(s).find(x => x.id === ID_A).lost, false);
+});
+
+test('lost from a phone the sheet does not know, or a bad id, changes nothing', () => {
+  const s = newStore();
+  assert.deepEqual(ask(s, { action: 'lost', id: ID_B }), { ok: false, error: 'not signed up' });
+  assert.equal(s.size(), 0);
+  assert.deepEqual(ask(s, { action: 'lost', id: 'nonsense' }), { ok: false, error: 'bad id' });
+});
+
+test('records() says lost is false for a phone that never reported itself lost', () => {
+  const s = newStore();
+  sub(s, ID_A);
+  assert.equal(HUB.records(s)[0].lost, false);
+});
+
+test('a signed-out phone is not sent to (phones() leaves it out) until it signs up again (Open 105)', () => {
+  const s = newStore();
+  sub(s, ID_A); sub(s, ID_B);
+  ask(s, { action: 'lost', id: ID_A });
+  assert.deepEqual(HUB.phones(s).map(p => p.id), [ID_B]);
+  sub(s, ID_A, FCM, NOW + 5, CFG, P256_2, AUTH_2);
+  assert.deepEqual(HUB.phones(s).map(p => p.id).sort(), [ID_A, ID_B]);
 });

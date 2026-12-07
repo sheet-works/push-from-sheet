@@ -11,6 +11,7 @@ var PHONETAB = (function () {
   var NAME = 0, EMAIL = 1, DEVICE = 2, LETIN = 3, ID = 8;
   var ON = 'On', WAITING = 'Waiting for your tick', STOPPED = 'Stopped - tick Let in to start it again';
   var GONE = 'Gone (its push service says so) - delete this row', NO_KEYS = 'Needs to open the page again';
+  var SIGNED_OUT = 'Signed out - open the page on it and tap Turn on';   // Open 105, 7 Dec
 
   function text(v) { return (v === undefined || v === null) ? '' : String(v).trim(); }
   // A device's short name: the first 4 of its ID in capitals. The page shows the same ("This phone's name is 5BD4") and
@@ -18,7 +19,7 @@ var PHONETAB = (function () {
   function shortName(id) { return text(id).slice(0, 4).toUpperCase(); }
   function ticked(v) { return v === true || text(v).toUpperCase() === 'TRUE'; }
 
-  // records = every stored phone (let in or waiting): { id, approved, stopped, listed, added, lastSeen, lastSend, email, device, keys }
+  // records = every stored phone (let in or waiting): { id, approved, stopped, listed, added, lastSeen, lastSend, email, device, keys, lost }
   // rows = the tab's data rows (below the header), as getValues gives them. maxPhones = the most that may be let in.
   // fmt = turns a time in ms into text for the tab ('' when never).
   // Gives back { rows: the tab's new data rows, changes: [{ id, approved?, stopped?, listed?, remove? }] for the store,
@@ -72,7 +73,7 @@ var PHONETAB = (function () {
       }
       var status;
       if (e.full) status = 'Full - untick another device first (most is ' + maxPhones + ')';
-      else if (e.approved) status = e.rec.keys ? ON : NO_KEYS;
+      else if (e.approved) status = e.rec.lost ? SIGNED_OUT : (e.rec.keys ? ON : NO_KEYS);
       else status = e.stopped ? STOPPED : WAITING;
       if (status === ON) { counts.on++; phones.push({ id: e.id, name: e.name, email: e.rec.email || '' }); }
       if (status === WAITING) counts.waiting++;
@@ -97,7 +98,7 @@ var PHONETAB = (function () {
   }
 
   // What each status starts with, for the drawing's colour rules (On green, Waiting amber, Gone struck through).
-  var STATUS_START = { on: ON, waiting: WAITING.split(' ')[0], gone: GONE.split(' ')[0] };
+  var STATUS_START = { on: ON, waiting: WAITING.split(' ')[0], gone: GONE.split(' ')[0], signedOut: SIGNED_OUT.split(' ')[0] };
 
   return { sync: sync, frame: frame, shortName: shortName, HEADER: HEADER, STATUS_START: STATUS_START, TAB_NAME: TAB_NAME };
 })();
