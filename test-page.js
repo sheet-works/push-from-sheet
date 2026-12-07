@@ -31,13 +31,14 @@ function page(opts) {
   const calls = [], recentCalls = [];
   if (opts.full) { // a browser that can sign up: service worker, push, the sheet's web app answering
     const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', unsubscribe: async () => true, toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: opts.keys }) };
-    const reg = { active: { postMessage: () => {} }, pushManager: { getSubscription: async () => (opts.signedUp || opts.subOnly ? sub : null), subscribe: async () => sub } };
+    const reg = { active: { postMessage: () => {} }, pushManager: { getSubscription: async () => ((opts.signedUp || opts.subOnly) && !opts.subGone ? sub : null), subscribe: async () => sub } };
     navigator.serviceWorker = { addEventListener: () => {}, register: async () => reg, ready: Promise.resolve(reg) };
     window.PushManager = function () {};
     ctx.CONFIG = { name: 'Smith Plumbing', colour: opts.colour || '#2E7D32', script: 'https://script.example/exec', publicKey: 'BKfblLYJv7LbzUgmrq3IhrPOgvSi7A2EP6TuiGImFdTfFCdwt0I-DtPAGq-FGu338bcEXNJFv0nNAfcQW4t8KLg' };
     ctx.fetch = async (url) => {
       if (url.indexOf('action=recent') > 0) { // the Recent list asks the sheet (18 Nov); kept apart so the sign-up tests stay as they were
         recentCalls.push(url);
+        if (opts.slowRecent) await new Promise((r) => setTimeout(r, 40));   // a sheet that takes a moment to answer
         if (opts.sheetRecent === 'down') throw new Error('offline');
         return { json: async () => (opts.sheetRecent ? (opts.waiting ? { ok: true, recent: opts.sheetRecent, waiting: true } : { ok: true, recent: opts.sheetRecent }) : { ok: false, error: 'not signed up' }) };
       }
@@ -345,7 +346,7 @@ test('a device that signs up and has to be let in is told it is waiting, with it
 });
 
 test('a device that is let in straight away is told notifications are on', async () => {
-  const p = page({ full: true, keys: { p256dh: P256, auth: AUTH } });
+  const p = page({ full: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [] });   // the sheet knows it (7 Dec: an unknown device is not called on)
   await p.settle();
   p.el('on').onclick();
   await p.settle();
@@ -436,4 +437,33 @@ test('Turn off remembers it was turned off, so the next open does not call it si
   await p.el('off').onclick();
   await p.settle();
   assert.equal(p.saved().off, true);
+});
+
+// ---- Open 106 (Rose's Galaxy, 7 Dec): the page said 'Notifications are on' when it was not ----
+test('opening a signed-up page says Checking... until the sheet answers, never on before that', async () => {
+  const p = page({ full: true, signedUp: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [], slowRecent: true });
+  await p.settle();
+  assert.equal(p.el('title-on').textContent, 'Checking...', 'not on before the sheet has answered');
+  assert.equal(p.el('tick-on').style.display, 'none');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(p.el('title-on').textContent, ON, 'on once the sheet says so');
+});
+
+test('a signed-up page the sheet does not know (not signed up) is not told notifications are on', async () => {
+  const p = page({ full: true, signedUp: true, keys: { p256dh: P256, auth: AUTH } });   // no sheetRecent = the sheet answers not signed up
+  await p.settle(); await p.settle();
+  assert.notEqual(p.el('title-on').textContent, ON);
+  assert.equal(p.el('tick-on').style.display, 'none');
+});
+
+test('notifications turned off in the browser while the page was open: coming back to it says signed out and tells the sheet', async () => {
+  const p = page({ full: true, signedUp: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [] });
+  await p.settle(); await p.settle();
+  assert.equal(p.el('title-on').textContent, ON);
+  p.opts.subGone = true;                       // Chrome's Unsubscribe on a notification
+  p.calls.length = 0;
+  await p.fireDoc('visibilitychange'); await p.settle();
+  assert.equal(shown(p), 'before');
+  assert.match(p.el('status').textContent, /signed out/i);
+  assert.deepEqual(p.calls, ['https://script.example/exec?action=lost&id=' + 'ab'.repeat(16)]);
 });
