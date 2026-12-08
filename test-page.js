@@ -415,6 +415,12 @@ test('Android in Chrome is told to install the page first, then turn on (Decisio
   assert.match(p.el('install-first').textContent, /home screen/i);
 });
 
+test('Android in Chrome is also told what to tap if Chrome says Possible spam (Decisions 8 Dec)', async () => {
+  const p = page({ full: true, ua: UA.android, keys: { p256dh: P256, auth: AUTH } });
+  await p.settle();
+  assert.ok(p.el('install-first').textContent.endsWith(' If Chrome ever says "Possible spam", tap Show notification, then Always allow.'));
+});
+
 test('the install-first line is not shown once the page runs installed, nor on other devices', async () => {
   const inst = page({ full: true, ua: UA.android, installed: true, keys: { p256dh: P256, auth: AUTH } });
   await inst.settle();
