@@ -21,18 +21,21 @@ function page(opts) {
     put: async (key, res) => { if (name === 'push-setup' && opts.remember) savedSetup = JSON.parse(res.body); } }) };
   const document = { visibilityState: 'visible', getElementById: el,
     addEventListener: (t, fn) => { (docListeners[t] = docListeners[t] || []).push(fn); } };
-  const window = { isSecureContext: true, Notification: { permission: opts.permission || 'default' }, matchMedia: () => ({ matches: opts.installed === true }), navigator: { standalone: opts.standalone === true },
+  const window = { isSecureContext: true, Notification: { permission: opts.permission || (opts.signedUp ? 'granted' : 'default') }, matchMedia: () => ({ matches: opts.installed === true }), navigator: { standalone: opts.standalone === true },
     addEventListener: (t, fn) => { (winListeners[t] = winListeners[t] || []).push(fn); } };
   const navigator = { userAgent: opts.ua || 'Test' };
   const swListeners = {};
   if (opts.sw) navigator.serviceWorker = { addEventListener: (t, fn) => { (swListeners[t] = swListeners[t] || []).push(fn); } };
-  const ctx = { document, window, navigator, caches, console, JSON, Uint8Array, Array, setTimeout, clearTimeout, URLSearchParams,
+  const held = [];   // timers of a second or more are held, so a test can fire them (8 Dec: the 15 s waiting checks)
+  const ctx = { document, window, navigator, caches, console, JSON, Uint8Array, Array, URLSearchParams,
+    setTimeout: (fn, ms) => { if (ms >= 1000) { const t = { fn, ms, gone: false }; held.push(t); return t; } return setTimeout(fn, ms); },
+    clearTimeout: (t) => { if (t && t.fn) t.gone = true; else clearTimeout(t); },
     location: { search: opts.search || '' }, CONFIG: undefined };
   const calls = [], recentCalls = [];
   if (opts.full) { // a browser that can sign up: service worker, push, the sheet's web app answering
     const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', unsubscribe: async () => true, toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: opts.keys }) };
-    const reg = { active: { postMessage: () => {} }, pushManager: { getSubscription: async () => ((opts.signedUp || opts.subOnly) && !opts.subGone ? sub : null), subscribe: async () => sub } };
-    navigator.serviceWorker = { addEventListener: () => {}, register: async () => reg, ready: Promise.resolve(reg) };
+    const reg = { active: { postMessage: () => {} }, pushManager: { getSubscription: async () => ((opts.signedUp || opts.subOnly) && !opts.subGone ? sub : null), subscribe: async () => { if (!opts.permission) window.Notification.permission = 'granted'; return sub; } } };
+    navigator.serviceWorker = { addEventListener: (t, fn) => { (swListeners[t] = swListeners[t] || []).push(fn); }, register: async () => reg, ready: Promise.resolve(reg) };
     window.PushManager = function () {};
     ctx.CONFIG = { name: 'Smith Plumbing', colour: opts.colour || '#2E7D32', script: 'https://script.example/exec', publicKey: 'BKfblLYJv7LbzUgmrq3IhrPOgvSi7A2EP6TuiGImFdTfFCdwt0I-DtPAGq-FGu338bcEXNJFv0nNAfcQW4t8KLg' };
     ctx.fetch = async (url) => {
@@ -56,6 +59,8 @@ function page(opts) {
     setLog: (l) => { logData = l; },
     fireDoc: async (t) => { (docListeners[t] || []).forEach((f) => f()); await settle(); },
     fireSw: async (data) => { (swListeners.message || []).forEach((f) => f({ data })); await settle(); },
+    held,
+    fireHeld: async (ms) => { const due = held.filter((t) => !t.gone && t.ms === ms); due.forEach((t) => { t.gone = true; }); due.forEach((t) => t.fn()); await settle(); await settle(); return due.length; },
     fireWin: async (t) => { (winListeners[t] || []).forEach((f) => f({ persisted: true })); await settle(); },
   };
 }
@@ -90,14 +95,14 @@ test('going to the background does not touch the log', async () => {
 test('the page shows its own version as soon as it opens', async () => {
   const p = page();
   await p.settle();
-  assert.match(p.el('version').textContent, /page v12/);
+  assert.match(p.el('version').textContent, /page v13/);
 });
 
 test('when the worker answers, the version line shows both and says nothing more when they match', async () => {
   const p = page({ sw: true });
   await p.settle();
-  await p.fireSw({ type: 'version', worker: 'v12' });
-  assert.equal(p.el('version').textContent, 'page v12, worker v12');
+  await p.fireSw({ type: 'version', worker: 'v13' });
+  assert.equal(p.el('version').textContent, 'page v13, worker v13');
 });
 
 test('an old worker still running is called out', async () => {
@@ -472,4 +477,94 @@ test('notifications turned off in the browser while the page was open: coming ba
   assert.equal(shown(p), 'before');
   assert.match(p.el('status').textContent, /signed out/i);
   assert.deepEqual(p.calls, ['https://script.example/exec?action=lost&id=' + 'ab'.repeat(16)]);
+});
+
+// ---- Open 108 (Rose's Galaxy, 8 Dec 7:47pm): notifications switched off in the phone's settings kept the push sign-up,
+// so the page said on and the panel said Sent. Decisions 8 Dec: the page checks the permission too, every time it comes back.
+test('notifications switched off in the phone settings: coming back to the page says blocked and tells the sheet it is signed out', async () => {
+  const p = page({ full: true, signedUp: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [] });
+  await p.settle(); await p.settle();
+  assert.equal(p.el('title-on').textContent, ON);
+  p.ctx.window.Notification.permission = 'denied';   // Android: App info > Notifications off
+  p.calls.length = 0;
+  await p.fireDoc('visibilitychange'); await p.settle();
+  assert.equal(shown(p), 'blocked');
+  assert.deepEqual(p.calls, ['https://script.example/exec?action=lost&id=' + 'ab'.repeat(16)]);
+});
+
+test('opening the page with notifications switched off in the settings tells the sheet it is signed out', async () => {
+  const p = page({ full: true, signedUp: true, permission: 'denied', keys: { p256dh: P256, auth: AUTH } });
+  await p.settle(); await p.settle();
+  assert.equal(shown(p), 'blocked');
+  assert.deepEqual(p.calls, ['https://script.example/exec?action=lost&id=' + 'ab'.repeat(16)]);
+});
+
+test('a phone that tapped Turn off, or never signed up, is not called signed out when it says no', async () => {
+  const a = page({ full: true, setupOnly: true, setupOff: true, permission: 'denied', keys: { p256dh: P256, auth: AUTH } });
+  const b = page({ full: true, permission: 'denied', keys: { p256dh: P256, auth: AUTH } });
+  await a.settle(); await b.settle(); await a.settle();
+  assert.deepEqual(a.calls, []); assert.deepEqual(b.calls, []);
+});
+
+test('notifications switched back on: coming back to the blocked page starts it again', async () => {
+  const p = page({ full: true, signedUp: true, permission: 'denied', keys: { p256dh: P256, auth: AUTH } });
+  let reloaded = 0; p.ctx.location.reload = () => { reloaded++; };
+  await p.settle(); await p.settle();
+  p.ctx.window.Notification.permission = 'granted';
+  await p.fireDoc('visibilitychange');
+  assert.equal(reloaded, 1);
+});
+
+test('while waiting to be let in, the page asks again every 15 seconds and says ON once let in, without being reopened', async () => {
+  const p = page({ full: true, signedUp: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [], waiting: true });
+  await p.settle(); await p.settle();
+  assert.equal(p.el('title-on').textContent, WAITING);
+  const before = p.recentCalls.length;
+  assert.equal(await p.fireHeld(15000), 1, 'one 15 s check is waiting to run');
+  assert.equal(p.recentCalls.length, before + 1);
+  p.opts.waiting = false;                      // the owner taps Let in
+  await p.fireHeld(15000);
+  assert.equal(p.el('title-on').textContent, ON);
+  assert.equal(await p.fireHeld(15000), 0, 'no more checks once it is on');
+});
+
+test('the 15 second checks stop after 10 minutes and tell the person to open the page again', async () => {
+  const p = page({ full: true, signedUp: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [], waiting: true });
+  await p.settle(); await p.settle();
+  let n = 0; while (n < 100 && await p.fireHeld(15000)) n++;
+  assert.equal(n, 40, '40 checks = 10 minutes');
+  assert.match(p.el('devname').textContent, /open this page again/i);
+});
+
+test('the 15 second checks do not run while the page is in the background', async () => {
+  const p = page({ full: true, signedUp: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [], waiting: true });
+  await p.settle(); await p.settle();
+  p.document.visibilityState = 'hidden';
+  const before = p.recentCalls.length;
+  await p.fireHeld(15000);
+  assert.equal(p.recentCalls.length, before);
+});
+
+test('when a notification arrives, Recent is read again straight away and twice more after (the sheet writes it a moment later)', async () => {
+  const p = page({ full: true, signedUp: true, sw: true, keys: { p256dh: P256, auth: AUTH }, sheetRecent: [] });
+  await p.settle(); await p.settle();
+  const before = p.recentCalls.length;
+  await p.fireSw({ type: 'push-arrived' }); await p.settle();
+  assert.equal(p.recentCalls.length, before + 1);
+  p.opts.sheetRecent = [{ title: 'Kitchen bench', body: 'Core 2 holes', at: '2026-12-08T08:45:00.000Z' }];
+  await p.fireHeld(5000); await p.fireHeld(15000);
+  assert.equal(p.recentCalls.length, before + 3);
+  assert.match(p.el('recent').innerHTML, /Kitchen bench/);
+});
+
+// Decisions 8 Dec (Open 108): Android does not tell the page when notifications are switched off in its Settings, so
+// Android phones are told to use Turn off instead.
+test('Android is told to use Turn off, not the phone Settings (Decisions 8 Dec, Open 108)', async () => {
+  const a = page({ full: true, ua: UA.android, installed: true, keys: { p256dh: P256, auth: AUTH } });
+  const i = page({ full: true, ua: UA.iphone, standalone: true, keys: { p256dh: P256, auth: AUTH } });
+  await a.settle(); await i.settle();
+  assert.strictEqual(a.el('off-note').textContent, "To stop notifications, use Turn off in the app. Switching them off in your phone's Settings can leave the sheet thinking they're still on.");
+  assert.notStrictEqual(a.el('off-note').style.display, 'none');
+  assert.strictEqual(i.el('off-note').style.display, 'none');
+  assert.ok(/<p class="note" id="off-note"/.test(HTML));
 });
