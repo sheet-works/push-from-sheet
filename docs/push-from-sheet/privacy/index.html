@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Push from sheet - Privacy policy</title><link rel="stylesheet" href="/style.css"></head><body>
+<nav><a href="/push-from-sheet/">Push from sheet</a><a href="/push-from-sheet/privacy/">Privacy</a><a href="/push-from-sheet/terms/">Terms</a><a href="/push-from-sheet/support/">Help</a></nav>
+<h1>Push from sheet privacy policy</h1>
+<p class="small">Effective 7 December 2026.</p>
+<p>Push from sheet is a Google Sheets add-on made by Sheet Works. It sends a phone notification when a new row arrives in a sheet. Sheet Works runs no server for it. Everything it keeps stays in your own Google account.</p>
+<h2>What Push from sheet reads</h2>
+<ul><li>The sheet you open it in, and only that sheet. It reads the tab you pick and the columns you choose for the notification.</li>
+<li>Your email address, so it knows who set Push up in that sheet. Only that person can change Push there.</li></ul>
+<h2>What it keeps, and where</h2>
+<ul><li>Your settings and your list of signed-up phones are kept in the sheet's own storage, inside your Google account. For each phone that is its push address, two keys, a short device name, an email address if one was given, and its last 10 notifications.</li>
+<li>Set up makes a free Firebase project in your own Google account. It holds a small database where phones sign up, and the sign-up page your phones open. You own that project.</li></ul>
+<h2>What it sends, and to whom</h2>
+<ul><li>When a row is sent, the words you chose are locked so only the receiving phone can read them, then handed to that phone's push service (Apple, Google, Mozilla or Microsoft, depending on the phone). The push service delivers it but cannot read it.</li>
+<li>Nothing is sent to Sheet Works. We do not see your sheet, your rows, your phones or your notifications.</li></ul>
+<h2>What we do not do</h2>
+<ul><li>We do not sell, rent or share your data.</li><li>We do not use it for advertising, and we do not use it to train AI or machine-learning models.</li><li>We keep no analytics and no tracking.</li></ul>
+<h2>Google user data</h2>
+<p>Push from sheet's use and transfer of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. It asks Google for these permissions, each used only to make Push work:</p>
+<table><tr><th>Permission</th><th>Why</th></tr>
+<tr><td>See and edit the spreadsheet it is opened in</td><td>Read new rows, write the Notified column and the Devices tab</td></tr>
+<tr><td>Show its side panel</td><td>The panel you set Push up in</td></tr>
+<tr><td>Connect to an external service</td><td>Send each notification to the phone's push service, and set up Firebase</td></tr>
+<tr><td>Run when you are not there</td><td>Send rows as they arrive, and the backup check</td></tr>
+<tr><td>Manage your Cloud projects, Firebase and service settings</td><td>Make your Firebase project and switch on what it needs</td></tr>
+<tr><td>See and edit your Firestore data</td><td>Read phone sign-ups and tell each phone its status</td></tr>
+<tr><td>See your email address</td><td>Know who set Push up in the sheet</td></tr></table>
+<h2>Removing your data</h2>
+<ul><li>In the side panel, Settings &gt; Remove Push from this sheet deletes Push's settings, its watcher and the Devices tab with every phone. Your rows and the Notified column stay.</li>
+<li>Your Firebase project stays until you delete it, because another of your sheets may use it. The panel gives you the link.</li>
+<li>To take away Push's access completely, remove it at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li></ul>
+<h2>Changes and contact</h2>
+<p>If this policy changes, the new version goes on this page with its date. Questions: sheetworks.support@gmail.com.</p>
+</body></html>
