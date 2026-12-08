@@ -6,7 +6,7 @@
 // It must ALWAYS show a notification (Safari takes the permission away otherwise), so a push with no readable words
 // still shows plain fall-back words.
 
-var WORKER_VERSION = 'v12'; // shown on the page so you can see which worker the phone is really running. Change with every upload of sw.js.
+var WORKER_VERSION = 'v13'; // shown on the page so you can see which worker the phone is really running. Change with every upload of sw.js.
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });

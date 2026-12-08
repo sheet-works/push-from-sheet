@@ -84,6 +84,7 @@
     <div id="recent"></div>
     <div class="grow"></div>
     <button type="button" class="link" id="off">Turn off notifications</button>
+    <p class="note" id="off-note" style="display:none"></p>
   </section>
 
   <!-- 4. Blocked -->
@@ -104,7 +105,7 @@
 <script src="config.js"></script>
 <script>
   var $ = function (id) { return document.getElementById(id); };
-  var PAGE_VERSION = 'v12'; // change with every upload of index.html; the worker has its own (WORKER_VERSION in sw.js)
+  var PAGE_VERSION = 'v13'; // change with every upload of index.html; the worker has its own (WORKER_VERSION in sw.js)
   var REG = null; // the service worker registration, kept ready so the click can ask straight away (Safari needs that)
   var COLOUR_SHAPE = /^#[0-9A-Fa-f]{6}$/;
   var DEFAULT_COLOUR = '#1565C0';
@@ -248,7 +249,21 @@
     if (!NAME) return;
     $('title-on').textContent = CHECKING ? 'Checking...' : (WAITING ? 'Waiting to be let in' : 'Notifications are on');
     $('tick-on').style.display = (WAITING || CHECKING) ? 'none' : '';   // v11: a tick beside "waiting" reads like it is already on
-    $('devname').textContent = 'This ' + kind() + "'s name is " + NAME + '.' + (WAITING ? ' Notifications start once the owner of ' + appName() + ' lets it in.' : '');
+    $('devname').textContent = 'This ' + kind() + "'s name is " + NAME + '.' + (WAITING ? ' Notifications start once the owner of ' + appName() + ' lets it in.' +
+      (WAIT_TRIES >= 40 ? ' Open this page again once you have been let in.' : '') : '');
+    if (WAITING) keepChecking();
+  }
+  // Decisions 8 Dec: while it waits to be let in and is on screen, it asks the sheet again every 15 seconds, so it turns
+  // to ON by itself. At most 40 times (10 minutes) each time it is opened - the copy-a-sheet sheet pays for every ask.
+  var WAIT_TRIES = 0, WAIT_TIMER = null;
+  function keepChecking() {
+    if (WAIT_TIMER || WAIT_TRIES >= 40) return;
+    WAIT_TIMER = setTimeout(function () {
+      WAIT_TIMER = null;
+      if (!WAITING || document.visibilityState !== 'visible') return;
+      WAIT_TRIES++;
+      showLog().catch(function () {}).then(function () { if (WAIT_TRIES >= 40) paintOn(); });
+    }, 15000);
   }
   function signedUpAs(name, waiting) {
     NAME = name; WAITING = waiting === true;
@@ -266,7 +281,19 @@
   }
   // Open 106: notifications turned off in the browser (Chrome's Unsubscribe) while the page was open - noticed when it
   // comes back to the front.
+  // Open 108 (8 Dec): notifications switched off in the phone's own settings keep the push sign-up, so the permission is
+  // checked too. A phone that signed up (and did not tap Turn off) tells the sheet it is signed out, so the owner never
+  // sees Sent for it. Switched back on: coming back starts the page again, which signs it up again.
+  var BLOCKED = false;
+  async function blocked() {
+    BLOCKED = true; NAME = '';
+    show('blocked');
+    var setup = await readSetup();
+    if (setup && setup.id && !setup.off) askScript('action=lost&id=' + setup.id).catch(function () {});
+  }
   async function recheck() {
+    if (BLOCKED) { if (permission() === 'granted') location.reload(); return; }
+    if (NAME && permission() === 'denied') return blocked();
     if (!REG || !NAME) return;
     var sub = await REG.pushManager.getSubscription(), setup = await readSetup();
     if (!sub && setup && setup.id && !setup.off) signedOut(setup);
@@ -281,13 +308,16 @@
     // Decisions 8 Dec: and say what to tap if Chrome flags one anyway (Show notification, then Always allow - Google's own words).
     $('install-first').textContent = 'Android: install this first. Tap \u22ee at the top right, then Install and create shortcut, then Install. Open it from your home screen and tap Turn on there. If Chrome ever says "Possible spam", tap Show notification, then Always allow.';
     $('install-first').style.display = (/Android/.test(navigator.userAgent) && !isHomeScreenApp()) ? '' : 'none';
+    // Decisions 8 Dec (Open 108): Android does not tell the page when notifications are switched off in its Settings.
+    $('off-note').textContent = "To stop notifications, use Turn off in the app. Switching them off in your phone's Settings can leave the sheet thinking they're still on.";
+    $('off-note').style.display = /Android/.test(navigator.userAgent) ? '' : 'none';
     if (!cfg().script || String(cfg().script).indexOf('https://') !== 0) {
       say('This page has not been set up yet. Ask whoever sent you the link.');
       $('on').style.display = 'none'; $('note-before').style.display = 'none';
       return;
     }
     if (isIphone() && !isHomeScreenApp()) { show('iphone'); return; }
-    if (permission() === 'denied') { show('blocked'); return; }
+    if (permission() === 'denied') return blocked();
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       say('This browser cannot get notifications from a page. Try Chrome, Edge, Firefox or Safari.');
       $('on').style.display = 'none';
@@ -323,7 +353,7 @@
     }).catch(function (e) {
       clearTimeout(timer);
       $('facts').textContent = facts();
-      if (permission() === 'denied') { say(''); show('blocked'); return; }
+      if (permission() === 'denied') { say(''); blocked(); return; }
       say('That did not work (' + e.name + '). Tap Turn on to try again.');
     });
   };
@@ -339,10 +369,12 @@
   };
   $('again').onclick = function () { location.reload(); };
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
-    if (e.data && e.data.type === 'version') showVersion(e.data.worker); else showLog();
+    if (e.data && e.data.type === 'version') { showVersion(e.data.worker); return; }
+    // a notification arrived: the sheet writes it into Recent a moment after sending, so ask again at 5 s and 15 s (8 Dec)
+    showLog(); setTimeout(showLog, 5000); setTimeout(showLog, 15000);
   });
   // Re-read Recent whenever the page comes back to the front (an app left open showed old pushes, 17 Nov).
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') recheck().then(showLog).catch(function () {}); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { WAIT_TRIES = 0; recheck().then(function () { if (!BLOCKED) return showLog(); }).catch(function () {}); } });
   window.addEventListener('pageshow', function () { showLog().catch(function () {}); });
   start().catch(function (e) { say('Problem starting: ' + e.name + ': ' + e.message); });
 </script>
