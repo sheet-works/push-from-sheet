@@ -278,7 +278,8 @@
     $('facts').textContent = facts();
     // Decisions 7 Dec: on Android, install first, then turn on. Turning on in Chrome and installing afterwards threw the
     // sign-up away on Rose's Galaxy (Open 105), and only the installed app's notifications escaped 'Possible spam' (Open 106).
-    $('install-first').textContent = 'Android: install this first. Tap \u22ee at the top right, then Install and create shortcut, then Install. Open it from your home screen and tap Turn on there.';
+    // Decisions 8 Dec: and say what to tap if Chrome flags one anyway (Show notification, then Always allow - Google's own words).
+    $('install-first').textContent = 'Android: install this first. Tap \u22ee at the top right, then Install and create shortcut, then Install. Open it from your home screen and tap Turn on there. If Chrome ever says "Possible spam", tap Show notification, then Always allow.';
     $('install-first').style.display = (/Android/.test(navigator.userAgent) && !isHomeScreenApp()) ? '' : 'none';
     if (!cfg().script || String(cfg().script).indexOf('https://') !== 0) {
       say('This page has not been set up yet. Ask whoever sent you the link.');
