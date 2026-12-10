@@ -105,7 +105,7 @@
 <script src="config.js"></script>
 <script>
   var $ = function (id) { return document.getElementById(id); };
-  var PAGE_VERSION = 'v13'; // change with every upload of index.html; the worker has its own (WORKER_VERSION in sw.js)
+  var PAGE_VERSION = 'v14'; // change with every upload of index.html; the worker has its own (WORKER_VERSION in sw.js)
   var REG = null; // the service worker registration, kept ready so the click can ask straight away (Safari needs that)
   var COLOUR_SHAPE = /^#[0-9A-Fa-f]{6}$/;
   var DEFAULT_COLOUR = '#1565C0';
@@ -130,11 +130,12 @@
     if (/iPad/.test(ua)) return 'iPad';
     return /iPhone|iPod|Android/.test(ua) ? 'phone' : 'computer';
   }
-  // A plain name for this kind of device, shown on the owner's Devices tab (e.g. 'iPhone, Home Screen', 'Android, Chrome').
+  // A plain name for this kind of device, shown on the owner's Devices tab (e.g. 'iPhone, Home Screen', 'Android, installed app', 'Android, Chrome').
   function deviceName() {
     var ua = navigator.userAgent;
     var browser = /SamsungBrowser\//.test(ua) ? 'Samsung Internet' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
     if (/iPhone|iPad|iPod/.test(ua)) return (/iPad/.test(ua) ? 'iPad' : 'iPhone') + (isHomeScreenApp() ? ', Home Screen' : ', Safari');
+    if (/Android/.test(ua) && isHomeScreenApp()) return 'Android, installed app';
     var os = /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
     return os && browser ? os + ', ' + browser : 'Other';
   }
