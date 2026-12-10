@@ -36,8 +36,9 @@ var MENU = (function (SETUP) {
   function shareMissing() { return 'There is no sign-up page yet. Run Set up first.'; }
 
   function testMessage(appName) {
-    var name = String(appName || '').trim() || TITLE;
-    return { title: 'Test from ' + name, body: 'If you can read this, notifications work on this device.' };
+    // v9 (10 Dec): no sheet name in the title - iPhone and Android already show the app's name (the sheet's name)
+    // with every notification, so 'Test from <sheet>' showed the name twice.
+    return { title: 'Test notification', body: 'If you can read this, notifications work on this device.' };
   }
 
   // '1.2.3' -> [1, 2, 3], or null when it is not a version (a leading v and spaces are allowed).
@@ -78,7 +79,7 @@ var MENU = (function (SETUP) {
   function testText(r) {
     if (!r.sent && !r.failed) return 'No devices are let in yet. Open the sign-up page on a phone or computer, tap Turn on, then tick it on the Devices tab.';
     if (!r.sent) return 'The test did not reach any device (' + r.failed + ' failed) - see Status on the Devices tab.';
-    var text = 'Test sent to ' + r.sent + (r.sent === 1 ? ' device. It should' : ' devices. Each should') + ' show "Test from ..." now.';
+    var text = 'Test sent to ' + r.sent + (r.sent === 1 ? ' device. It should' : ' devices. Each should') + ' show "Test notification" now.';
     if (r.failed) text += ' ' + r.failed + ' failed - see its Status on the Devices tab.';
     return text;
   }

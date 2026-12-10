@@ -13,10 +13,10 @@ test('the menu is called Push from sheet and has the four items from the spec, i
     { name: 'Send me a test', fn: 'pfsSendTest' }, { name: 'Check for update', fn: 'pfsCheckUpdate' }, { name: 'Turn off', fn: 'pfsTurnOff' }]);
 });
 
-test('the test notification says which app it is from and that it worked, and never comes out empty', () => {
-  assert.deepEqual(MENU.testMessage('Smith Cutting Jobs'), { title: 'Test from Smith Cutting Jobs', body: 'If you can read this, notifications work on this device.' });
-  assert.deepEqual(MENU.testMessage(''), { title: 'Test from Push from sheet', body: 'If you can read this, notifications work on this device.' });
-  assert.deepEqual(MENU.testMessage('  '), { title: 'Test from Push from sheet', body: 'If you can read this, notifications work on this device.' });
+test('the test notification says it is a test and that it worked, and never comes out empty', () => {
+  assert.deepEqual(MENU.testMessage('Smith Cutting Jobs'), { title: 'Test notification', body: 'If you can read this, notifications work on this device.' });
+  assert.deepEqual(MENU.testMessage(''), { title: 'Test notification', body: 'If you can read this, notifications work on this device.' });
+  assert.deepEqual(MENU.testMessage('  '), { title: 'Test notification', body: 'If you can read this, notifications work on this device.' });
 });
 
 test('there is one version number, kept in setup.js, and the Setup tab shows that same one', () => {
@@ -58,9 +58,9 @@ test('Turn off: removes only our own triggers, by name, and says what it kept', 
 });
 
 test('Send me a test: the owner hears how it went, in plain words', () => {
-  assert.equal(MENU.testText({ sent: 3, failed: 0 }), 'Test sent to 3 devices. Each should show "Test from ..." now.');
-  assert.equal(MENU.testText({ sent: 1, failed: 0 }), 'Test sent to 1 device. It should show "Test from ..." now.');
-  assert.equal(MENU.testText({ sent: 2, failed: 1 }), 'Test sent to 2 devices. Each should show "Test from ..." now. 1 failed - see its Status on the Devices tab.');
+  assert.equal(MENU.testText({ sent: 3, failed: 0 }), 'Test sent to 3 devices. Each should show "Test notification" now.');
+  assert.equal(MENU.testText({ sent: 1, failed: 0 }), 'Test sent to 1 device. It should show "Test notification" now.');
+  assert.equal(MENU.testText({ sent: 2, failed: 1 }), 'Test sent to 2 devices. Each should show "Test notification" now. 1 failed - see its Status on the Devices tab.');
   assert.equal(MENU.testText({ sent: 0, failed: 0 }), 'No devices are let in yet. Open the sign-up page on a phone or computer, tap Turn on, then tick it on the Devices tab.');
   assert.equal(MENU.testText({ sent: 0, failed: 2 }), 'The test did not reach any device (2 failed) - see Status on the Devices tab.');
 });
@@ -114,4 +114,8 @@ test('the share box can carry a first line (Set up\'s "All done"), escaped; with
 
 test('a newer version says where to get it: the repo itself', () => {
   assert.match(MENU.updateText('1.0', '1.1'), /github\.com\/sheet-works\/push-from-sheet/);
+});
+
+test('v9: the test title never names the sheet - iPhone and Android already show the app name under it', () => {
+  for (const n of ['Push stage 5', 'Smith Cutting Jobs', '']) assert.ok(MENU.testMessage(n).title.indexOf(n || 'Push from sheet') < 0, n);
 });

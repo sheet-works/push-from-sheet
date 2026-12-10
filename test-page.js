@@ -95,14 +95,14 @@ test('going to the background does not touch the log', async () => {
 test('the page shows its own version as soon as it opens', async () => {
   const p = page();
   await p.settle();
-  assert.match(p.el('version').textContent, /page v13/);
+  assert.match(p.el('version').textContent, /page v14/);
 });
 
 test('when the worker answers, the version line shows both and says nothing more when they match', async () => {
   const p = page({ sw: true });
   await p.settle();
-  await p.fireSw({ type: 'version', worker: 'v13' });
-  assert.equal(p.el('version').textContent, 'page v13, worker v13');
+  await p.fireSw({ type: 'version', worker: 'v14' });
+  assert.equal(p.el('version').textContent, 'page v14, worker v14');
 });
 
 test('an old worker still running is called out', async () => {
@@ -218,6 +218,11 @@ test('an email on the page address (from the AppSheet link) is passed on to the 
 test('no email on the page address = no email sent', async () => {
   const u = await signupUrl({ search: '?x=1' });
   assert.ok(u.indexOf('email=') < 0, u);
+});
+
+test('an Android phone running the installed app says so (v9: not "Android, Chrome")', async () => {
+  const u = await signupUrl({ ua: UA.android, installed: true });
+  assert.ok(u.endsWith('&device=' + encodeURIComponent('Android, installed app')), u);
 });
 
 test('an iPhone running the page from the Home Screen says so', async () => {
